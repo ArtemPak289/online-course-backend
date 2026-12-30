@@ -130,4 +130,16 @@ class PurchaseTest extends TestCase
         $response->assertStatus(Response::HTTP_OK)
             ->assertJsonStructure(['data']);
     }
+
+    public function test_retry_keeps_pending_payment_reference(): void
+    {
+        $student = User::factory()->student()->create();
+        $course = Course::factory()->published()->create();
+        $path = "/api/courses/{$course->id}/purchase";
+        $payment = $this->actingAsApi($student)->postJson($path)->assertCreated()->json('purchase.payment_id');
+
+        $this->assertNotEmpty($payment);
+        $this->actingAsApi($student)->postJson($path)->assertCreated()
+            ->assertJsonPath('purchase.payment_id', $payment);
+    }
 }

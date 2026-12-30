@@ -40,8 +40,9 @@ class PurchaseService
                 ]
             );
 
-            // Если курс уже оплачен, повторная инициализация не требуется
-            if ($purchase->isPaid()) {
+            // Serialize retries with the webhook and reuse an active checkout.
+            $purchase = Purchase::lockForUpdate()->findOrFail($purchase->id);
+            if ($purchase->isPaid() || ($purchase->status === 'pending' && $purchase->payment_id && $purchase->payment_url)) {
                 return $purchase;
             }
 
@@ -49,6 +50,7 @@ class PurchaseService
             $paymentData = $this->paymentGateway->create($purchase);
 
             $purchase->update([
+                'status' => 'pending',
                 'payment_id' => $paymentData['id'],
                 'payment_url' => $paymentData['url'],
             ]);
@@ -81,7 +83,7 @@ class PurchaseService
         }
 
         return DB::transaction(function () use ($payload) {
-            $purchase = Purchase::where('payment_id', $payload['payment_id'])->firstOrFail();
+            $purchase = Purchase::where('payment_id', $payload['payment_id'])->lockForUpdate()->firstOrFail();
 
             // Идемпотентность: если статус уже paid, повторно события не запускаем
             if ($purchase->status === 'paid') {

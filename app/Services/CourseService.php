@@ -18,14 +18,21 @@ class CourseService
      */
     public function getPaginatedCourses(array $filters, ?User $user = null, int $perPage = 15): LengthAwarePaginator
     {
-        $query = Course::with(['category', 'author']);
+        $query = Course::with(['category', 'author:id,name'])->withCount('lessons');
 
         // Для неавторизованных пользователей или обычных студентов отображаются только опубликованные курсы
         $isPrivileged = $user && ($user->isAdmin() || $user->isTeacher());
 
         if (! $isPrivileged) {
             $query->where('status', 'published');
-        } elseif (! empty($filters['status'])) {
+        } elseif (! $user->isAdmin()) {
+            // Teachers may inspect their own drafts, never another author's.
+            $query->where(function ($visible) use ($user) {
+                $visible->where('status', 'published')->orWhere('author_id', $user->id);
+            });
+        }
+
+        if ($isPrivileged && ! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
@@ -54,7 +61,7 @@ class CourseService
             $query->orderBy('created_at', 'desc');
         }
 
-        return $query->paginate($perPage);
+        return $query->orderBy('id', $sortDirection)->paginate($perPage);
     }
 
     /**
@@ -70,7 +77,7 @@ class CourseService
 
         return $course->load(['lessons' => function ($query) {
             $query->orderBy('position');
-        }, 'category', 'author']);
+        }, 'category', 'author:id,name']);
     }
 
     /**

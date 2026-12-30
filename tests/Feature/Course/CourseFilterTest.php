@@ -95,4 +95,23 @@ class CourseFilterTest extends TestCase
             ->assertStatus(Response::HTTP_OK)
             ->assertJsonFragment(['id' => $draft->id]);
     }
+
+    public function test_catalog_does_not_expose_another_teachers_drafts_or_profile(): void
+    {
+        $teacher = User::factory()->teacher()->create();
+        $author = User::factory()->teacher()->create();
+        Course::factory()->draft()->create(['author_id' => $author->id]);
+        Course::factory()->published()->create(['author_id' => $author->id]);
+
+        $this->actingAsApi($teacher)->getJson('/api/courses')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'published')
+            ->assertJsonMissingPath('data.0.author.email');
+    }
+
+    public function test_catalog_uses_browser_content_negotiation(): void
+    {
+        $this->get('/', ['Accept' => 'text/html'])->assertOk()->assertSee('catalog.js');
+        $this->getJson('/')->assertOk()->assertJsonPath('status', 'ok');
+    }
 }
